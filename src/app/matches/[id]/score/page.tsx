@@ -13,6 +13,7 @@ import {
   WifiOff,
   CheckCircle2,
   History,
+  Lock,
 } from "lucide-react";
 
 export default function LiveScoringScreen() {
@@ -21,6 +22,8 @@ export default function LiveScoringScreen() {
   const [online, setOnline] = useState(true);
   const [offlineQueue, setOfflineQueue] = useState<{ player: 1 | 2; delta: 1 | -1 }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [isOrganizer, setIsOrganizer] = useState<boolean>(false);
+  const [authError, setAuthError] = useState("");
 
   const load = useCallback(() => {
     fetch(`/api/matches/${id}`)
@@ -33,6 +36,10 @@ export default function LiveScoringScreen() {
 
   useEffect(() => {
     load();
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((d) => setIsOrganizer(d.user?.role === "ORGANIZER"))
+      .catch(() => setIsOrganizer(false));
     const handleOnline = () => setOnline(true);
     const handleOffline = () => setOnline(false);
     window.addEventListener("online", handleOnline);
@@ -75,7 +82,11 @@ export default function LiveScoringScreen() {
         body: JSON.stringify({ action: "POINT", player, delta }),
       });
       const d = await res.json();
-      if (d.match) setMatch(d.match);
+      if (!res.ok) {
+        setAuthError(d.error || "Only an Organizer can edit scores.");
+      } else if (d.match) {
+        setMatch(d.match);
+      }
     } finally {
       setBusy(false);
     }
@@ -118,9 +129,30 @@ export default function LiveScoringScreen() {
   const p1Pts = curGame?.p1Points ?? 0;
   const p2Pts = curGame?.p2Points ?? 0;
   const isCompleted = match.status === "COMPLETED" || match.status === "WALKOVER";
+  const canEdit = isOrganizer && !isCompleted;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 space-y-6">
+      {!isOrganizer && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/40 bg-orange-500/10 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2 text-orange-300 font-semibold">
+            <Lock className="h-4 w-4 shrink-0" />
+            View-Only Mode: Only an Organizer can edit scores or match results.
+          </div>
+          <Link
+            href="/login"
+            className="rounded-lg bg-orange-500 px-3 py-1.5 font-bold text-white hover:bg-orange-400"
+          >
+            Sign In as Organizer
+          </Link>
+        </div>
+      )}
+
+      {authError && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-xs text-rose-300">
+          {authError}
+        </div>
+      )}
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
@@ -156,7 +188,7 @@ export default function LiveScoringScreen() {
           Best of {match.bestOf} Games • {match.pointsPerGame} Points (Win by 2)
         </p>
 
-        {match.status === "UPCOMING" && (
+        {match.status === "UPCOMING" && isOrganizer && (
           <button
             onClick={startMatch}
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-500 transition"
@@ -232,14 +264,14 @@ export default function LiveScoringScreen() {
 
               <div className="grid grid-cols-4 gap-2.5">
                 <button
-                  disabled={isCompleted || busy}
+                  disabled={!canEdit || busy}
                   onClick={() => sendPoint(side.slot, -1)}
                   className="col-span-1 flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 py-5 text-slate-300 hover:bg-white/10 active:scale-95 disabled:opacity-40 transition"
                 >
                   <Minus className="h-6 w-6" />
                 </button>
                 <button
-                  disabled={isCompleted || busy}
+                  disabled={!canEdit || busy}
                   onClick={() => sendPoint(side.slot, 1)}
                   className="col-span-3 flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-5 text-xl font-black text-white shadow-xl shadow-blue-600/25 hover:bg-blue-500 active:scale-95 disabled:opacity-40 transition"
                 >
@@ -278,14 +310,14 @@ export default function LiveScoringScreen() {
           </h3>
           <div className="flex flex-wrap gap-2">
             <button
-              disabled={isCompleted}
+              disabled={!canEdit}
               onClick={() => declareWalkover(1)}
               className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold hover:bg-white/10 disabled:opacity-40"
             >
               Walkover → {match.player1?.fullName?.split(" ")[0]}
             </button>
             <button
-              disabled={isCompleted}
+              disabled={!canEdit}
               onClick={() => declareWalkover(2)}
               className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold hover:bg-white/10 disabled:opacity-40"
             >

@@ -10,11 +10,13 @@ import {
   Trophy,
   ExternalLink,
   CheckCircle2,
+  Lock,
 } from "lucide-react";
 
 export default function OrganizerDashboardPage() {
   const [tournaments, setTournaments] = useState<any[]>([]);
   const [toast, setToast] = useState("");
+  const [isOrganizer, setIsOrganizer] = useState<boolean>(false);
 
   const load = () => {
     fetch("/api/tournaments")
@@ -24,6 +26,10 @@ export default function OrganizerDashboardPage() {
 
   useEffect(() => {
     load();
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((d) => setIsOrganizer(d.user?.role === "ORGANIZER"))
+      .catch(() => setIsOrganizer(false));
   }, []);
 
   const generateDraw = async (categoryId: string, catName: string) => {
@@ -65,6 +71,21 @@ export default function OrganizerDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {!isOrganizer && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-500/40 bg-orange-500/10 px-4 py-3 text-xs">
+          <div className="flex items-center gap-2 text-orange-300 font-semibold">
+            <Lock className="h-4 w-4 shrink-0" />
+            Read-Only View: Only an Organizer can create tournaments or regenerate draws.
+          </div>
+          <Link
+            href="/login"
+            className="rounded-lg bg-orange-500 px-3 py-1.5 font-bold text-white hover:bg-orange-400"
+          >
+            Sign In as Organizer
+          </Link>
+        </div>
+      )}
 
       {toast && (
         <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-xs font-semibold text-emerald-300">
@@ -129,8 +150,9 @@ export default function OrganizerDashboardPage() {
                   </div>
 
                   <button
+                    disabled={!isOrganizer}
                     onClick={() => generateDraw(c.id, c.name)}
-                    className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 py-2 text-xs font-bold text-blue-300 hover:bg-blue-600/30 transition"
+                    className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 py-2 text-xs font-bold text-blue-300 hover:bg-blue-600/30 disabled:opacity-40 transition"
                   >
                     <Shuffle className="h-3.5 w-3.5" />
                     {c._count.matches > 0 ? "Regenerate Draw & Schedule" : "Auto-Generate Draw"}

@@ -22,6 +22,7 @@ export async function POST(
       categoryId,
       partnerInvite,
       upiId,
+      transactionId,
       waiverAccepted = true,
     } = body;
 
@@ -116,6 +117,12 @@ export async function POST(
 
     let payment = null;
     if (fee > 0) {
+      if (!transactionId || !String(transactionId).trim()) {
+        return NextResponse.json(
+          { error: "Please scan the payment QR and enter your UPI Transaction ID / UTR." },
+          { status: 400 }
+        );
+      }
       payment = await prisma.payment.create({
         data: {
           tournamentId: tournament.id,
@@ -123,7 +130,8 @@ export async function POST(
           amountInr: fee,
           method: "UPI",
           providerRef: `pay_UPI_${Date.now()}`,
-          upiId: upiId || "player@okaxis",
+          transactionId: String(transactionId).trim(),
+          upiId: upiId || tournament.paymentUpiId || "qr-payment",
           status: "SUCCESS",
           receiptNo: `TT-${Date.now().toString().slice(-6)}`,
         },

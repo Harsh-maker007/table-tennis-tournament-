@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { publishRealtime } from "@/lib/realtime";
+import { requireOrganizer } from "@/lib/auth";
 
 export async function GET(
   _req: NextRequest,
@@ -34,6 +35,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireOrganizer();
+    if (!auth.ok) return auth.response;
+
     const { id } = await context.params;
     const body = await req.json();
 

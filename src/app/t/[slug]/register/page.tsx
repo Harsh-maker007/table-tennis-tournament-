@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CheckCircle2, IndianRupee, ShieldCheck, ArrowLeft, Smartphone } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { CheckCircle2, IndianRupee, ShieldCheck, ArrowLeft, Smartphone, QrCode } from "lucide-react";
 
 interface CategoryOpt {
   id: string;
@@ -17,6 +18,8 @@ interface CategoryOpt {
 export default function RegisterPage() {
   const { slug } = useParams<{ slug: string }>();
   const [tournamentName, setTournamentName] = useState("");
+  const [paymentQrUrl, setPaymentQrUrl] = useState<string | null>(null);
+  const [paymentUpiId, setPaymentUpiId] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryOpt[]>([]);
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -24,6 +27,7 @@ export default function RegisterPage() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const [signedInRole, setSignedInRole] = useState<string | null>(null);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -33,7 +37,7 @@ export default function RegisterPage() {
   const [playingLevel, setPlayingLevel] = useState("INTERMEDIATE");
   const [categoryId, setCategoryId] = useState("");
   const [partnerInvite, setPartnerInvite] = useState("");
-  const [upiId, setUpiId] = useState("player@okicici");
+  const [transactionId, setTransactionId] = useState("");
   const [waiverAccepted, setWaiverAccepted] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
@@ -41,11 +45,26 @@ export default function RegisterPage() {
   const [receipt, setReceipt] = useState<any>(null);
 
   useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.user) {
+          setSignedInRole(d.user.role);
+          setPhone(d.user.phone || "+91");
+          setFullName(d.user.name || "");
+          setOtpVerified(true);
+          setStep(2);
+        }
+      })
+      .catch(() => {});
+
     fetch(`/api/tournaments/${slug}`)
       .then((r) => r.json())
       .then((d) => {
         if (d.tournament) {
           setTournamentName(d.tournament.name);
+          setPaymentQrUrl(d.tournament.paymentQrUrl || null);
+          setPaymentUpiId(d.tournament.paymentUpiId || "ttmanager@okicici");
           setCategories(d.tournament.categories || []);
           if (d.tournament.categories?.[0]) setCategoryId(d.tournament.categories[0].id);
         }
@@ -97,7 +116,7 @@ export default function RegisterPage() {
           playingLevel,
           categoryId,
           partnerInvite,
-          upiId,
+          transactionId,
           waiverAccepted,
         }),
       });
@@ -115,6 +134,8 @@ export default function RegisterPage() {
     setSubmitting(false);
   };
 
+  const fee = selectedCat?.entryFeeInr ?? 0;
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <Link
@@ -128,7 +149,7 @@ export default function RegisterPage() {
         <div className="mb-6 flex items-center justify-between border-b border-white/10 pb-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-blue-400">
-              Player Registration
+              Player Registration {signedInRole ? `• Participating as ${signedInRole}` : ""}
             </p>
             <h1 className="text-xl font-black">{tournamentName}</h1>
           </div>
@@ -303,20 +324,48 @@ export default function RegisterPage() {
               </div>
             )}
 
-            <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-3">
+            {/* Scan Organizer Payment QR + Enter Transaction ID */}
+            <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-4">
               <div className="flex items-center justify-between text-sm font-bold">
                 <span className="flex items-center gap-1.5">
                   <IndianRupee className="h-4 w-4 text-emerald-400" />
-                  UPI Instant Checkout
+                  Scan QR & Pay Entry Fee
                 </span>
-                <span className="text-orange-400">₹{selectedCat?.entryFeeInr ?? 0}</span>
+                <span className="text-orange-400">₹{fee}</span>
               </div>
-              <input
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                placeholder="yourname@okicici"
-                className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-mono"
-              />
+
+              {fee > 0 && (
+                <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                  <div className="shrink-0 rounded-xl bg-white p-2">
+                    {paymentQrUrl ? (
+                      <img src={paymentQrUrl} alt="Organizer Payment QR" className="h-28 w-28 object-contain" />
+                    ) : (
+                      <QRCodeSVG
+                        value={`upi://pay?pa=${paymentUpiId || "ttmanager@okicici"}&pn=${encodeURIComponent(tournamentName || "TT Tournament")}&am=${fee}&cu=INR`}
+                        size={112}
+                      />
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2 w-full">
+                    <p className="text-xs text-slate-300 flex items-center gap-1.5">
+                      <QrCode className="h-3.5 w-3.5 text-emerald-400" />
+                      Scan with GPay, PhonePe, or Paytm {paymentUpiId ? `(${paymentUpiId})` : ""}
+                    </p>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">
+                        Enter UPI Transaction ID / UTR *
+                      </label>
+                      <input
+                        value={transactionId}
+                        onChange={(e) => setTransactionId(e.target.value)}
+                        placeholder="e.g. 434219804512"
+                        className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-mono focus:border-emerald-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <label className="flex items-center gap-2 text-xs text-slate-300">
                 <input
                   type="checkbox"
@@ -328,13 +377,11 @@ export default function RegisterPage() {
             </div>
 
             <button
-              disabled={submitting || !fullName || !categoryId}
+              disabled={submitting || !fullName || !categoryId || (fee > 0 && !transactionId.trim())}
               onClick={submitRegistration}
               className="w-full rounded-xl bg-blue-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500 disabled:opacity-50 transition"
             >
-              {submitting
-                ? "Processing UPI Payment..."
-                : `Pay ₹${selectedCat?.entryFeeInr ?? 0} & Confirm Registration`}
+              {submitting ? "Submitting Registration..." : `Submit Payment & Confirm (₹${fee})`}
             </button>
           </div>
         )}
@@ -354,6 +401,12 @@ export default function RegisterPage() {
                 <span className="text-slate-400">Status</span>
                 <span className="font-bold text-emerald-400">{receipt.registration?.status}</span>
               </div>
+              {receipt.payment?.transactionId && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Transaction ID</span>
+                  <span className="font-mono text-emerald-300">{receipt.payment.transactionId}</span>
+                </div>
+              )}
               {receipt.payment && (
                 <div className="flex justify-between">
                   <span className="text-slate-400">Receipt No</span>
@@ -382,7 +435,7 @@ export default function RegisterPage() {
 
       {otpVerified && step === 2 && (
         <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-emerald-400">
-          <ShieldCheck className="h-4 w-4" /> Phone verified
+          <ShieldCheck className="h-4 w-4" /> Verified {signedInRole ? `(${signedInRole})` : ""}
         </p>
       )}
     </div>

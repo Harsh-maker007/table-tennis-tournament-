@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireOrganizer } from "@/lib/auth";
 
 export async function GET() {
   try {
@@ -24,6 +25,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireOrganizer();
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const {
       name,
@@ -37,6 +41,8 @@ export async function POST(req: NextRequest) {
       endDate,
       regCloseDate,
       prizePool,
+      paymentQrUrl,
+      paymentUpiId,
       contactName,
       contactPhone,
       contactEmail,
@@ -105,6 +111,8 @@ export async function POST(req: NextRequest) {
         regOpenDate: new Date(),
         regCloseDate: new Date(regCloseDate || Date.now() + 86400000),
         feeType: "CATEGORY_BASED",
+        paymentQrUrl: paymentQrUrl || null,
+        paymentUpiId: paymentUpiId || null,
         prizePool: prizePool || "Trophies & Certificates",
         contactName,
         contactPhone,

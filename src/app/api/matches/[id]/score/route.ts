@@ -8,9 +8,11 @@ import {
   TOURNAMENT_POINTS,
 } from "@/lib/tt-rules";
 import { publishRealtime } from "@/lib/realtime";
+import { requireOrganizer } from "@/lib/auth";
 
 /**
  * Live Scoring Endpoint
+ * Strictly restricted to ORGANIZER role.
  * Supports:
  *  - action: "POINT" (player: 1 | 2, delta: 1 | -1)
  *  - action: "START" (marks match LIVE & initializes game 1)
@@ -21,6 +23,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireOrganizer();
+    if (!auth.ok) return auth.response;
+
     const { id } = await context.params;
     const body = await req.json();
     const { action = "POINT", player, delta = 1, winnerSlot, reason } = body;

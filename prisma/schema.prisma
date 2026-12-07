@@ -116,6 +116,8 @@ model Tournament {
   regCloseDate      DateTime
   feeType           String   @default("FIXED") // FREE | FIXED | CATEGORY_BASED
   defaultFeeInr     Int      @default(0)
+  paymentQrUrl      String?  // Organizer UPI QR image / data URL
+  paymentUpiId      String?  // Organizer UPI ID for auto QR generation
   prizePool         String?
   logoUrl           String?
   coverUrl          String?
@@ -419,6 +421,7 @@ model Payment {
   amountInr      Int
   method         String   @default("UPI") // UPI | CARD | NETBANKING | WALLET | CASH
   providerRef    String?  // Razorpay / Cashfree order or payment ID
+  transactionId  String?  // Player-entered UPI Transaction ID / UTR
   upiId          String?
   status         String   @default("SUCCESS") // PENDING | SUCCESS | FAILED | REFUNDED
   receiptNo      String   @unique

@@ -1,14 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { Plus, Trash2, Rocket } from "lucide-react";
+import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { Plus, Trash2, Rocket, QrCode, Upload, Lock } from "lucide-react";
 
 export default function NewTournamentWizardPage() {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [isOrganizer, setIsOrganizer] = useState<boolean | null>(null);
 
   const [name, setName] = useState("");
   const [organizationName, setOrganizationName] = useState("");
@@ -21,11 +24,34 @@ export default function NewTournamentWizardPage() {
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("+91");
   const [contactEmail, setContactEmail] = useState("");
+  const [paymentUpiId, setPaymentUpiId] = useState("");
+  const [paymentQrUrl, setPaymentQrUrl] = useState("");
 
   const [categories, setCategories] = useState([
     { name: "Men's Singles", code: "MS", format: "GROUP_KNOCKOUT", bestOf: 5, entryFeeInr: 500, maxParticipants: 32 },
     { name: "Corporate Singles", code: "CS", format: "SINGLE_ELIM", bestOf: 3, entryFeeInr: 600, maxParticipants: 32 },
   ]);
+
+  useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => r.json())
+      .then((d) => {
+        setIsOrganizer(d.user?.role === "ORGANIZER");
+        if (d.user?.name) setContactName(d.user.name);
+        if (d.user?.phone) setContactPhone(d.user.phone);
+      })
+      .catch(() => setIsOrganizer(false));
+  }, []);
+
+  const handleQrUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setPaymentQrUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const addCategory = () => {
     setCategories([
@@ -54,6 +80,8 @@ export default function NewTournamentWizardPage() {
           state,
           tableCount,
           prizePool,
+          paymentQrUrl: paymentQrUrl || null,
+          paymentUpiId: paymentUpiId || null,
           contactName,
           contactPhone,
           contactEmail,
@@ -72,6 +100,27 @@ export default function NewTournamentWizardPage() {
       setSubmitting(false);
     }
   };
+
+  if (isOrganizer === false) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-16">
+        <div className="glass-card rounded-3xl p-8 text-center space-y-4">
+          <Lock className="mx-auto h-10 w-10 text-orange-400" />
+          <h1 className="text-xl font-black">Organizer Access Required</h1>
+          <p className="text-xs text-slate-400">
+            Only an <span className="text-white font-semibold">Organizer</span> can create or edit
+            tournaments. Please sign in with the Organizer role.
+          </p>
+          <Link
+            href="/login"
+            className="inline-block rounded-xl bg-blue-600 px-6 py-3 text-xs font-bold text-white hover:bg-blue-500"
+          >
+            Sign In as Organizer
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
@@ -257,14 +306,63 @@ export default function NewTournamentWizardPage() {
                 onClick={() => setStep(3)}
                 className="flex-1 rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
               >
-                Next: Organizer Contact →
+                Next: Payment QR & Contact →
               </button>
             </div>
           </div>
         )}
 
         {step === 3 && (
-          <div className="space-y-4">
+          <div className="space-y-5">
+            {/* Payment QR Setup */}
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-bold text-emerald-400">
+                <QrCode className="h-4 w-4" />
+                Payment QR Code Setup (Players scan & enter Transaction ID)
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2 items-center">
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">
+                      Organizer UPI ID (auto-generates QR)
+                    </label>
+                    <input
+                      value={paymentUpiId}
+                      onChange={(e) => setPaymentUpiId(e.target.value)}
+                      placeholder="e.g. apexsports@okicici"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">
+                      Or Upload Custom QR Image
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold hover:bg-white/10">
+                      <Upload className="h-3.5 w-3.5 text-blue-400" />
+                      Upload QR PNG/JPG
+                      <input type="file" accept="image/*" onChange={handleQrUpload} className="hidden" />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-white/10 bg-black/30 p-3">
+                  {paymentQrUrl ? (
+                    <img src={paymentQrUrl} alt="Payment QR" className="h-28 w-28 rounded-lg object-contain bg-white p-1" />
+                  ) : paymentUpiId ? (
+                    <div className="rounded-lg bg-white p-2">
+                      <QRCodeSVG value={`upi://pay?pa=${paymentUpiId}&pn=${encodeURIComponent(name || "TT Tournament")}&cu=INR`} size={100} />
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 text-center py-6">
+                      Enter a UPI ID or upload a QR image to preview
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Contact Person Name *</label>
